@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>AI Virtual Try-On</title>
+
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <style>
+    body {
+      font-family: 'Segoe UI', sans-serif;
+    }
+
+    .preview-img {
+      max-height: 320px;
+      object-fit: contain;
+    }
+
+    .drop-active {
+      border-color: #3b82f6 !important;
+      background: rgba(59,130,246,0.08);
+    }
+  </style>
+</head>
+
+<body class="bg-gray-950 text-white min-h-screen">
+
+  <div class="max-w-7xl mx-auto p-8">
+
+    <!-- HEADER -->
+    <div class="text-center mb-12">
+      <h1 class="text-5xl font-bold mb-4">
+        AI Virtual Try-On
+      </h1>
+
+      <p class="text-gray-400 text-lg">
+        Upload a model image and clothing item to generate realistic AI try-on results
+      </p>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-10">
+
+      <!-- LEFT SIDE -->
+      <div class="space-y-8">
+
+        <!-- MODEL -->
+        <div>
+          <label class="block text-xl font-semibold mb-4">
+            1. Upload Model / Person Image
+          </label>
+
+          <div id="model-drop"
+               class="border-2 border-dashed border-gray-700 rounded-3xl p-8 text-center transition-all hover:border-blue-500 cursor-pointer bg-gray-900">
+
+            <input type="file"
+                   id="model-input"
+                   accept="image/*"
+                   class="hidden">
+
+            <button onclick="document.getElementById('model-input').click()"
+                    class="bg-blue-600 hover:bg-blue-700 px-6 py-3 rounded-xl font-medium transition">
+
+              📸 Choose Model Image
+            </button>
+
+            <p class="text-gray-500 mt-4">
+              Drag & drop image here
+            </p>
+
+            <img id="model-preview"
+                 class="preview-img mx-auto mt-6 hidden rounded-2xl shadow-xl">
+          </div>
+        </div>
+
+        <!-- CLOTHING -->
+        <div>
+          <label class="block text-xl font-semibold mb-4">
+            2. Upload Clothing Item
+          </label>
+
+          <div id="cloth-drop"
+               class="border-2 border-dashed border-gray-700 rounded-3xl p-8 text-center transition-all hover:border-blue-500 cursor-pointer bg-gray-900">
+
+            <input type="file"
+                   id="cloth-input"
+                   accept="image/*"
+                   class="hidden">
+
+            <button onclick="document.getElementById('cloth-input').click()"
+                    class="bg-purple-600 hover:bg-purple-700 px-6 py-3 rounded-xl font-medium transition">
+
+              👕 Choose Clothing Image
+            </button>
+
+            <p class="text-gray-500 mt-4">
+              Drag & drop image here
+            </p>
+
+            <img id="cloth-preview"
+                 class="preview-img mx-auto mt-6 hidden rounded-2xl shadow-xl">
+          </div>
+        </div>
+
+        <!-- GENERATE BUTTON -->
+        <button onclick="startTryOn()"
+                id="generate-btn"
+                class="w-full bg-gradient-to-r from-purple-600 to-blue-600 hover:from-purple-700 hover:to-blue-700 py-5 rounded-2xl text-xl font-bold transition disabled:opacity-50">
+
+          ✨ Generate AI Try-On
+        </button>
+
+      </div>
+
+      <!-- RIGHT SIDE -->
+      <div>
+
+        <label class="block text-xl font-semibold mb-4">
+          Generated Result
+        </label>
+
+        <div class="bg-gray-900 border border-gray-800 rounded-3xl min-h-[650px] relative overflow-hidden flex items-center justify-center p-6">
+
+          <!-- Placeholder -->
+          <div id="placeholder" class="text-center">
+
+            <div class="text-7xl mb-5">
+              🪄
+            </div>
+
+            <p class="text-gray-500 text-lg">
+              Generated try-on image will appear here
+            </p>
+
+          </div>
+
+          <!-- Loading -->
+          <div id="loading"
+               class="hidden absolute inset-0 bg-black/80 flex flex-col items-center justify-center z-20">
+
+            <div class="animate-spin w-16 h-16 border-4 border-blue-500 border-t-transparent rounded-full"></div>
+
+            <p class="mt-6 text-xl font-semibold">
+              Generating AI Try-On...
+            </p>
+
+            <p class="text-gray-400 mt-2">
+              This may take 10–30 seconds
+            </p>
+          </div>
+
+          <!-- Result -->
+          <div id="result-wrapper"
+               class="hidden text-center w-full">
+
+            <img id="result-image"
+                 class="max-h-[520px] mx-auto rounded-3xl shadow-2xl">
+
+            <div class="mt-6 flex justify-center gap-4">
+
+              <a id="download-btn"
+                 download="ai-tryon.png"
+                 class="bg-blue-600 hover:bg-blue-700 px-6 py-3 rounded-xl font-medium transition">
+
+                ⬇ Download
+              </a>
+
+              <button onclick="resetApp()"
+                      class="bg-gray-700 hover:bg-gray-600 px-6 py-3 rounded-xl font-medium transition">
+
+                🔄 Reset
+              </button>
+
+            </div>
+
+          </div>
+
+        </div>
+
+      </div>
+
+    </div>
+  </div>
+
+  <script>
+
+    // -----------------------------------
+    // GLOBAL VARIABLES
+    // -----------------------------------
+
+    let modelFile = null;
+    let clothFile = null;
+
+    // -----------------------------------
+    // PREVIEW HANDLER
+    // -----------------------------------
+
+    function setupPreview(inputId, previewId, callback) {
+
+      const input = document.getElementById(inputId);
+
+      input.addEventListener('change', (e) => {
+
+        const file = e.target.files[0];
+
+        if (!file) return;
+
+        callback(file);
+
+        const preview = document.getElementById(previewId);
+
+        preview.src = URL.createObjectURL(file);
+
+        preview.classList.remove('hidden');
+      });
+    }
+
+    setupPreview('model-input', 'model-preview', (file) => {
+      modelFile = file;
+    });
+
+    setupPreview('cloth-input', 'cloth-preview', (file) => {
+      clothFile = file;
+    });
+
+    // -----------------------------------
+    // DRAG & DROP
+    // -----------------------------------
+
+    function setupDrop(dropId, inputId) {
+
+      const dropArea = document.getElementById(dropId);
+
+      const input = document.getElementById(inputId);
+
+      ['dragenter', 'dragover'].forEach(eventName => {
+
+        dropArea.addEventListener(eventName, (e) => {
+
+          e.preventDefault();
+
+          dropArea.classList.add('drop-active');
+        });
+      });
+
+      ['dragleave', 'drop'].forEach(eventName => {
+
+        dropArea.addEventListener(eventName, (e) => {
+
+          e.preventDefault();
+
+          dropArea.classList.remove('drop-active');
+        });
+      });
+
+      dropArea.addEventListener('drop', (e) => {
+
+        const file = e.dataTransfer.files[0];
+
+        if (!file) return;
+
+        input.files = e.dataTransfer.files;
+
+        input.dispatchEvent(new Event('change'));
+      });
+    }
+
+    setupDrop('model-drop', 'model-input');
+    setupDrop('cloth-drop', 'cloth-input');
+
+    // -----------------------------------
+    // MAIN API CALL
+    // -----------------------------------
+
+    async function startTryOn() {
+
+      if (!modelFile || !clothFile) {
+
+        alert("Please upload both images.");
+
+        return;
+      }
+
+      const loading = document.getElementById('loading');
+
+      const resultWrapper = document.getElementById('result-wrapper');
+
+      const resultImage = document.getElementById('result-image');
+
+      const placeholder = document.getElementById('placeholder');
+
+      const generateBtn = document.getElementById('generate-btn');
+
+      const downloadBtn = document.getElementById('download-btn');
+
+      // UI Reset
+      loading.classList.remove('hidden');
+
+      resultWrapper.classList.add('hidden');
+
+      placeholder.classList.add('hidden');
+
+      generateBtn.disabled = true;
+
+      resultImage.src = "";
+
+      // FormData
+      const formData = new FormData();
+
+      formData.append('model_image', modelFile);
+
+      formData.append('cloth_image', clothFile);
+
+      try {
+
+        const response = await fetch('http://127.0.0.1:8000/tryon', {
+          method: 'POST',
+          body: formData
+        });
+
+        const data = await response.json();
+
+        console.log(data);
+
+        if (data.status === "success") {
+
+          // Cache busting
+          const imageUrl = data.image_url + "?t=" + new Date().getTime();
+
+          resultImage.src = imageUrl;
+
+          downloadBtn.href = imageUrl;
+
+          resultWrapper.classList.remove('hidden');
+
+        } else {
+
+          alert("Error: " + data.message);
+
+          placeholder.classList.remove('hidden');
+        }
+
+      } catch (error) {
+
+        console.error(error);
+
+        alert("Cannot connect to backend server.");
+
+        placeholder.classList.remove('hidden');
+
+      } finally {
+
+        loading.classList.add('hidden');
+
+        generateBtn.disabled = false;
+      }
+    }
+
+    // -----------------------------------
+    // RESET APP
+    // -----------------------------------
+
+    function resetApp() {
+
+      modelFile = null;
+      clothFile = null;
+
+      document.getElementById('model-input').value = "";
+      document.getElementById('cloth-input').value = "";
+
+      document.getElementById('model-preview').classList.add('hidden');
+      document.getElementById('cloth-preview').classList.add('hidden');
+
+      document.getElementById('result-wrapper').classList.add('hidden');
+
+      document.getElementById('placeholder').classList.remove('hidden');
+    }
+
+  </script>
+
+</body>
+</html>
